@@ -1,0 +1,934 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Gambka Analytics</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Exo+2:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:        #080c10;
+    --bg2:       #0d1318;
+    --bg3:       #111820;
+    --border:    #1a2630;
+    --green:     #00ff88;
+    --green-dim: #00cc6a;
+    --amber:     #ffaa00;
+    --red:       #ff4466;
+    --text:      #c8d8e8;
+    --text-dim:  #566878;
+    --mono:      'Share Tech Mono', monospace;
+    --sans:      'Exo 2', sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    height: 100%;
+    overflow: hidden;
+    user-select: none;
+  }
+
+  /* ── SCANLINE overlay ── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,255,136,.015) 2px,
+      rgba(0,255,136,.015) 4px
+    );
+    pointer-events: none;
+    z-index: 9999;
+  }
+
+  /* ── LAYOUT ── */
+  .app { display: flex; flex-direction: column; height: 100svh; }
+
+  /* ── HEADER ── */
+  .header {
+    padding: 14px 16px 10px;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 10px;
+    background: var(--bg2);
+    flex-shrink: 0;
+  }
+  .logo-icon {
+    width: 34px; height: 34px;
+    background: var(--green);
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+    box-shadow: 0 0 16px rgba(0,255,136,.4);
+    flex-shrink: 0;
+  }
+  .logo-text { flex: 1; }
+  .logo-text h1 { font-size: 15px; font-weight: 700; letter-spacing: .05em; color: #fff; }
+  .logo-text p  { font-size: 11px; color: var(--text-dim); font-family: var(--mono); margin-top: 1px; }
+  .status-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--green);
+    box-shadow: 0 0 8px var(--green);
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+  /* ── TABS ── */
+  .tabs {
+    display: flex;
+    background: var(--bg2);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .tab {
+    flex: 1; padding: 10px 4px 8px;
+    text-align: center; font-size: 10px; font-weight: 600;
+    letter-spacing: .04em; text-transform: uppercase;
+    color: var(--text-dim); cursor: pointer;
+    border-bottom: 2px solid transparent;
+    transition: all .2s;
+  }
+  .tab .tab-icon { font-size: 16px; display: block; margin-bottom: 2px; }
+  .tab.active { color: var(--green); border-bottom-color: var(--green); }
+
+  /* ── CONTENT ── */
+  .content { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .page { display: none; padding: 0 0 80px; }
+  .page.active { display: block; }
+
+  /* ── RADAR PAGE ── */
+  .radar-hero {
+    margin: 14px 14px 0;
+    background: linear-gradient(135deg, #0a1a12 0%, #091520 100%);
+    border: 1px solid #1a3028;
+    border-radius: 14px;
+    padding: 18px 16px;
+    position: relative;
+    overflow: hidden;
+  }
+  .radar-hero::before {
+    content: '';
+    position: absolute; top: -40px; right: -40px;
+    width: 140px; height: 140px;
+    border-radius: 50%;
+    border: 1px solid rgba(0,255,136,.08);
+    box-shadow: inset 0 0 40px rgba(0,255,136,.04);
+  }
+  .radar-hero::after {
+    content: '';
+    position: absolute; top: -10px; right: -10px;
+    width: 80px; height: 80px;
+    border-radius: 50%;
+    border: 1px solid rgba(0,255,136,.12);
+  }
+  .radar-label {
+    font-family: var(--mono);
+    font-size: 10px; color: var(--green);
+    letter-spacing: .12em; text-transform: uppercase;
+    display: flex; align-items: center; gap: 6px;
+    margin-bottom: 8px;
+  }
+  .radar-label::before {
+    content: ''; width: 20px; height: 1px; background: var(--green);
+  }
+  .radar-title { font-size: 20px; font-weight: 800; color: #fff; line-height: 1.2; }
+  .radar-sub   { font-size: 12px; color: var(--text-dim); margin-top: 4px; }
+  .scans-left  {
+    display: inline-flex; align-items: center; gap: 6px;
+    margin-top: 12px;
+    background: rgba(0,255,136,.08);
+    border: 1px solid rgba(0,255,136,.2);
+    border-radius: 20px;
+    padding: 5px 12px;
+    font-family: var(--mono); font-size: 11px; color: var(--green);
+  }
+
+  .scan-btn {
+    margin: 12px 14px 0;
+    width: calc(100% - 28px);
+    padding: 14px;
+    background: var(--green);
+    color: #000;
+    font-family: var(--sans);
+    font-size: 14px; font-weight: 800;
+    letter-spacing: .05em;
+    border: none; border-radius: 12px;
+    cursor: pointer;
+    position: relative; overflow: hidden;
+    transition: transform .1s, box-shadow .2s;
+    box-shadow: 0 4px 24px rgba(0,255,136,.3);
+  }
+  .scan-btn:active { transform: scale(.97); }
+  .scan-btn:disabled { background: #1a2a20; color: var(--text-dim); box-shadow: none; }
+  .scan-btn .btn-ripple {
+    position: absolute; inset: 0;
+    background: rgba(255,255,255,.15);
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform .4s ease;
+  }
+  .scan-btn.scanning .btn-ripple { transform: scaleX(1); }
+
+  /* scanning progress */
+  .progress-wrap { margin: 12px 14px 0; display: none; }
+  .progress-wrap.show { display: block; }
+  .progress-bar {
+    height: 3px; background: var(--bg3); border-radius: 2px; overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%; background: var(--green);
+    border-radius: 2px;
+    transition: width .4s ease;
+    box-shadow: 0 0 8px var(--green);
+    width: 0;
+  }
+  .progress-label {
+    font-family: var(--mono); font-size: 10px; color: var(--text-dim);
+    margin-top: 5px;
+  }
+
+  /* signal cards */
+  .signals-wrap { padding: 12px 14px 0; }
+  .signal-card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px;
+    margin-bottom: 10px;
+    position: relative;
+    overflow: hidden;
+    opacity: 0;
+    transform: translateY(12px);
+    transition: opacity .3s, transform .3s;
+  }
+  .signal-card.show { opacity: 1; transform: translateY(0); }
+  .signal-card::before {
+    content: ''; position: absolute; left: 0; top: 0; bottom: 0;
+    width: 3px; background: var(--green);
+    box-shadow: 0 0 8px var(--green);
+  }
+  .sig-header { display: flex; align-items: flex-start; justify-content: space-between; }
+  .sig-rank {
+    font-family: var(--mono); font-size: 10px; color: var(--green);
+    background: rgba(0,255,136,.1); padding: 2px 7px; border-radius: 4px;
+    flex-shrink: 0; margin-left: 8px; margin-top: 1px;
+  }
+  .sig-name  { font-size: 15px; font-weight: 700; color: #fff; line-height: 1.2; }
+  .sig-prov  { font-size: 11px; color: var(--text-dim); margin-top: 2px; }
+  .sig-stats { margin-top: 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .sig-stat  {
+    background: var(--bg3); border-radius: 8px; padding: 8px 10px;
+  }
+  .sig-stat-label { font-size: 9px; color: var(--text-dim); font-family: var(--mono); text-transform: uppercase; letter-spacing: .08em; }
+  .sig-stat-value { font-size: 14px; font-weight: 700; color: #fff; margin-top: 2px; font-family: var(--mono); }
+  .sig-stat-value.green { color: var(--green); }
+  .sig-stat-value.amber { color: var(--amber); }
+  .sig-window {
+    margin-top: 8px;
+    display: flex; align-items: center; gap: 6px;
+    font-family: var(--mono); font-size: 11px; color: var(--text-dim);
+  }
+  .window-bar {
+    flex: 1; height: 4px; background: var(--bg3); border-radius: 2px; overflow: hidden;
+  }
+  .window-fill { height: 100%; background: var(--amber); border-radius: 2px; }
+
+  /* casino CTA */
+  .cta-card {
+    margin: 0 14px;
+    background: linear-gradient(135deg, #1a0d00 0%, #120800 100%);
+    border: 1px solid #2a1800;
+    border-radius: 12px;
+    padding: 14px 16px;
+    display: flex; align-items: center; gap: 12px;
+    cursor: pointer;
+    transition: border-color .2s, box-shadow .2s;
+  }
+  .cta-card:active { box-shadow: 0 0 20px rgba(255,170,0,.15); border-color: rgba(255,170,0,.3); }
+  .cta-icon { font-size: 28px; flex-shrink: 0; }
+  .cta-text h3 { font-size: 13px; font-weight: 700; color: var(--amber); }
+  .cta-text p  { font-size: 11px; color: var(--text-dim); margin-top: 2px; }
+  .cta-arrow   { margin-left: auto; color: var(--amber); font-size: 18px; flex-shrink: 0; }
+
+  /* section title */
+  .section-title {
+    padding: 14px 14px 8px;
+    font-size: 11px; font-weight: 600;
+    letter-spacing: .1em; text-transform: uppercase;
+    color: var(--text-dim); font-family: var(--mono);
+  }
+
+  /* ── SEARCH PAGE ── */
+  .search-box {
+    margin: 14px 14px 0;
+    position: relative;
+  }
+  .search-input {
+    width: 100%;
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px 12px 40px;
+    color: var(--text);
+    font-family: var(--sans); font-size: 14px;
+    outline: none;
+    transition: border-color .2s;
+  }
+  .search-input:focus { border-color: var(--green); }
+  .search-icon {
+    position: absolute; left: 12px; top: 50%;
+    transform: translateY(-50%);
+    color: var(--text-dim); font-size: 16px; pointer-events: none;
+  }
+  .search-results { padding: 10px 14px 0; }
+  .slot-card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-bottom: 8px;
+    display: flex; align-items: center; gap: 12px;
+  }
+  .slot-vol { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .slot-info { flex: 1; min-width: 0; }
+  .slot-name { font-size: 13px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .slot-prov { font-size: 11px; color: var(--text-dim); margin-top: 1px; }
+  .slot-rtp  { font-family: var(--mono); font-size: 13px; font-weight: 700; color: var(--green); flex-shrink: 0; }
+  .search-empty { text-align: center; padding: 40px 20px; color: var(--text-dim); font-size: 13px; }
+
+  /* ── TOP PAGE ── */
+  .provider-list { padding: 10px 14px 0; }
+  .provider-card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-bottom: 8px;
+    cursor: pointer;
+    transition: border-color .15s;
+  }
+  .provider-card:active { border-color: var(--green); }
+  .prov-header { display: flex; align-items: center; justify-content: space-between; }
+  .prov-name   { font-size: 14px; font-weight: 700; color: #fff; }
+  .prov-count  {
+    font-family: var(--mono); font-size: 10px;
+    background: var(--bg3); padding: 2px 8px; border-radius: 10px; color: var(--text-dim);
+  }
+  .prov-slots  { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 4px; }
+  .prov-tag    {
+    font-size: 10px; padding: 2px 7px; border-radius: 4px;
+    background: var(--bg3); color: var(--text-dim); border: 1px solid var(--border);
+  }
+
+  /* slot detail overlay */
+  .slot-detail {
+    padding: 10px 14px 0;
+    display: none;
+  }
+  .slot-detail.show { display: block; }
+  .back-btn {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 12px; color: var(--green); cursor: pointer;
+    margin-bottom: 12px;
+    font-family: var(--mono);
+  }
+  .slot-detail-card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px;
+    margin-bottom: 10px;
+  }
+  .slot-detail-name { font-size: 17px; font-weight: 800; color: #fff; }
+  .slot-detail-prov { font-size: 11px; color: var(--text-dim); margin-top: 2px; }
+  .slot-detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+  .sdc { background: var(--bg3); border-radius: 8px; padding: 10px; }
+  .sdc-label { font-size: 9px; font-family: var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--text-dim); }
+  .sdc-val   { font-size: 16px; font-weight: 700; font-family: var(--mono); color: #fff; margin-top: 3px; }
+  .sdc-val.green { color: var(--green); }
+
+  /* ── PROFILE PAGE ── */
+  .profile-hero {
+    margin: 14px 14px 0;
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 18px 16px;
+    text-align: center;
+  }
+  .avatar {
+    width: 64px; height: 64px; border-radius: 50%;
+    background: linear-gradient(135deg, #0a2a1a, #122030);
+    border: 2px solid var(--green);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 28px; margin: 0 auto 10px;
+    box-shadow: 0 0 20px rgba(0,255,136,.2);
+  }
+  .profile-name { font-size: 17px; font-weight: 700; color: #fff; }
+  .profile-id   { font-family: var(--mono); font-size: 10px; color: var(--text-dim); margin-top: 3px; }
+  .stats-grid   { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+  .stat-box {
+    background: var(--bg3); border-radius: 10px; padding: 12px;
+    text-align: center;
+  }
+  .stat-num   { font-family: var(--mono); font-size: 22px; font-weight: 700; color: var(--green); }
+  .stat-label { font-size: 10px; color: var(--text-dim); margin-top: 3px; }
+  .ref-section {
+    margin: 0 14px;
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px;
+  }
+  .ref-title  { font-size: 12px; font-weight: 600; color: var(--text); margin-bottom: 8px; }
+  .ref-link   {
+    background: var(--bg3); border-radius: 8px; padding: 10px 12px;
+    font-family: var(--mono); font-size: 11px; color: var(--green);
+    word-break: break-all; margin-bottom: 10px;
+  }
+  .copy-btn {
+    width: 100%; padding: 10px;
+    background: transparent;
+    border: 1px solid var(--green);
+    border-radius: 8px;
+    color: var(--green);
+    font-family: var(--sans); font-size: 12px; font-weight: 600;
+    cursor: pointer; letter-spacing: .04em;
+    transition: background .15s;
+  }
+  .copy-btn:active { background: rgba(0,255,136,.1); }
+
+  /* ── TOAST ── */
+  .toast {
+    position: fixed; bottom: 80px; left: 50%; transform: translateX(-50%) translateY(20px);
+    background: #0d2218; border: 1px solid var(--green);
+    border-radius: 20px; padding: 8px 18px;
+    font-size: 12px; color: var(--green); font-family: var(--mono);
+    opacity: 0; transition: opacity .2s, transform .2s;
+    pointer-events: none; z-index: 999; white-space: nowrap;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* ── NAV BAR ── */
+  .navbar {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    height: 60px;
+    background: var(--bg2);
+    border-top: 1px solid var(--border);
+    display: flex;
+  }
+  .nav-item {
+    flex: 1; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 3px; cursor: pointer;
+    font-size: 9px; font-weight: 600; letter-spacing: .05em;
+    text-transform: uppercase; color: var(--text-dim);
+    transition: color .2s;
+  }
+  .nav-item .nav-icon { font-size: 20px; line-height: 1; }
+  .nav-item.active { color: var(--green); }
+
+  /* scrollbar */
+  ::-webkit-scrollbar { width: 3px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <!-- HEADER -->
+  <div class="header">
+    <div class="logo-icon">📡</div>
+    <div class="logo-text">
+      <h1>GAMBKA ANALYTICS</h1>
+      <p id="headerStatus">СИСТЕМА АКТИВНА</p>
+    </div>
+    <div class="status-dot"></div>
+  </div>
+
+  <!-- TABS -->
+  <div class="tabs">
+    <div class="tab active" onclick="showPage('radar')">
+      <span class="tab-icon">📡</span>Радар
+    </div>
+    <div class="tab" onclick="showPage('search')">
+      <span class="tab-icon">🔍</span>Поиск
+    </div>
+    <div class="tab" onclick="showPage('top')">
+      <span class="tab-icon">🏆</span>Топ
+    </div>
+    <div class="tab" onclick="showPage('profile')">
+      <span class="tab-icon">👤</span>Профиль
+    </div>
+  </div>
+
+  <!-- CONTENT -->
+  <div class="content">
+
+    <!-- RADAR -->
+    <div class="page active" id="page-radar">
+      <div class="radar-hero">
+        <div class="radar-label">RTP Scanner v2.1</div>
+        <div class="radar-title">Сканер фаз отдачи</div>
+        <div class="radar-sub">Находит слоты с аномальным RTP прямо сейчас</div>
+        <div class="scans-left" id="scansCounter">
+          <span>⚡</span>
+          <span id="scansText">5 / 5 сигналов</span>
+        </div>
+      </div>
+
+      <button class="scan-btn" id="scanBtn" onclick="doScan()">
+        <span class="btn-ripple" id="btnRipple"></span>
+        📡 ЗАПУСТИТЬ СКАНИРОВАНИЕ
+      </button>
+
+      <div class="progress-wrap" id="progressWrap">
+        <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+        <div class="progress-label" id="progressLabel">Инициализация...</div>
+      </div>
+
+      <div class="signals-wrap" id="signalsWrap"></div>
+
+      <div class="section-title" id="ctaSection" style="display:none">ЭКСКЛЮЗИВНЫЙ БОНУС</div>
+      <div class="cta-card" id="ctaCard" style="display:none" onclick="openCasino()">
+        <div class="cta-icon">🎁</div>
+        <div class="cta-text">
+          <h3>250% + 500 ФРИСПИНОВ</h3>
+          <p>Только через бота · Нет на сайте казино</p>
+        </div>
+        <div class="cta-arrow">›</div>
+      </div>
+    </div>
+
+    <!-- SEARCH -->
+    <div class="page" id="page-search">
+      <div class="search-box">
+        <span class="search-icon">🔍</span>
+        <input
+          class="search-input"
+          id="searchInput"
+          type="text"
+          placeholder="Sweet Bonanza, Aviator..."
+          oninput="doSearch(this.value)"
+          autocomplete="off"
+        >
+      </div>
+      <div class="search-results" id="searchResults">
+        <div class="search-empty">Введи название слота</div>
+      </div>
+    </div>
+
+    <!-- TOP PROVIDERS -->
+    <div class="page" id="page-top">
+      <div class="provider-list" id="providerList"></div>
+      <div class="slot-detail" id="slotDetail"></div>
+    </div>
+
+    <!-- PROFILE -->
+    <div class="page" id="page-profile">
+      <div class="profile-hero">
+        <div class="avatar">👤</div>
+        <div class="profile-name" id="profileName">Игрок</div>
+        <div class="profile-id" id="profileId">ID: —</div>
+        <div class="stats-grid">
+          <div class="stat-box">
+            <div class="stat-num" id="totalScans">0</div>
+            <div class="stat-label">Всего сканов</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-num" id="todayScans">0</div>
+            <div class="stat-label">Сегодня</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="section-title">Реферальная программа</div>
+      <div class="ref-section">
+        <div class="ref-title">Твоя ссылка (+2 скана за каждого друга)</div>
+        <div class="ref-link" id="refLink">загрузка...</div>
+        <button class="copy-btn" onclick="copyRef()">📋 Скопировать ссылку</button>
+      </div>
+
+      <div class="section-title">Эксклюзивный бонус</div>
+      <div class="cta-card" onclick="openCasino()" style="margin-bottom:0">
+        <div class="cta-icon">🎰</div>
+        <div class="cta-text">
+          <h3>Играть с бонусом 250% + 500FS</h3>
+          <p>Активируется только через бот</p>
+        </div>
+        <div class="cta-arrow">›</div>
+      </div>
+    </div>
+
+  </div><!-- /content -->
+</div><!-- /app -->
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ── CONFIG ──────────────────────────────────────────────
+const BOT_USERNAME = "gambka_bot";
+const CASINO_URL   = "https://fuguway62.com/c5d108d53";
+const FREE_SCANS   = 5;
+
+// ── TELEGRAM WEBAPP INIT ─────────────────────────────────
+const tg = window.Telegram?.WebApp;
+if (tg) {
+  tg.ready();
+  tg.expand();
+  tg.setHeaderColor('#080c10');
+  tg.setBackgroundColor('#080c10');
+}
+
+const tgUser = tg?.initDataUnsafe?.user || {};
+const userId = tgUser.id || 0;
+const userName = tgUser.first_name || "Игрок";
+
+// ── SIMPLE LOCAL STORAGE STATE ───────────────────────────
+function getState() {
+  const today = new Date().toISOString().slice(0,10);
+  let raw = localStorage.getItem('gambka_state');
+  let s   = raw ? JSON.parse(raw) : null;
+  if (!s || s.date !== today) {
+    s = { date: today, scansToday: 0, totalScans: s?.totalScans || 0 };
+    saveState(s);
+  }
+  return s;
+}
+function saveState(s) { localStorage.setItem('gambka_state', JSON.stringify(s)); }
+function getScansLeft() { const s = getState(); return Math.max(0, FREE_SCANS - s.scansToday); }
+
+// ── SLOT DATA ────────────────────────────────────────────
+const SLOTS = {
+  "Sweet Bonanza":           {p:"Pragmatic Play",  rtp:96.48, vol:"Высокая",  max:"x21175"},
+  "Sweet Bonanza 1000":      {p:"Pragmatic Play",  rtp:96.53, vol:"Высокая",  max:"x25000"},
+  "Gates of Olympus":        {p:"Pragmatic Play",  rtp:96.50, vol:"Высокая",  max:"x5000"},
+  "Gates of Olympus 1000":   {p:"Pragmatic Play",  rtp:96.50, vol:"Высокая",  max:"x15000"},
+  "Sugar Rush":              {p:"Pragmatic Play",  rtp:96.50, vol:"Высокая",  max:"x5000"},
+  "Sugar Rush 1000":         {p:"Pragmatic Play",  rtp:96.53, vol:"Высокая",  max:"x25000"},
+  "Starlight Princess":      {p:"Pragmatic Play",  rtp:96.50, vol:"Высокая",  max:"x5000"},
+  "Wild West Gold":          {p:"Pragmatic Play",  rtp:96.51, vol:"Высокая",  max:"x10500"},
+  "Wanted Dead or a Wild":   {p:"Hacksaw Gaming",  rtp:96.38, vol:"Высокая",  max:"x12500"},
+  "Chaos Crew 2":            {p:"Hacksaw Gaming",  rtp:96.35, vol:"Высокая",  max:"x10000"},
+  "Jammin Jars 2":           {p:"Push Gaming",     rtp:96.40, vol:"Высокая",  max:"x50000"},
+  "Razor Shark":             {p:"Push Gaming",     rtp:96.70, vol:"Высокая",  max:"x50000"},
+  "Jammin Jars":             {p:"Push Gaming",     rtp:96.83, vol:"Высокая",  max:"x20000"},
+  "Book of Dead":            {p:"Play'n GO",       rtp:96.21, vol:"Высокая",  max:"x5000"},
+  "Reactoonz":               {p:"Play'n GO",       rtp:96.51, vol:"Высокая",  max:"x4570"},
+  "Dead or Alive 2":         {p:"NetEnt",          rtp:96.82, vol:"Высокая",  max:"x111111"},
+  "Starburst":               {p:"NetEnt",          rtp:96.09, vol:"Низкая",   max:"x500"},
+  "Gonzo's Quest":           {p:"NetEnt",          rtp:95.97, vol:"Средняя",  max:"x2500"},
+  "Mental":                  {p:"Nolimit City",    rtp:96.09, vol:"Высокая",  max:"x66666"},
+  "Tombstone RIP":           {p:"Nolimit City",    rtp:96.08, vol:"Высокая",  max:"x66666"},
+  "San Quentin xWays":       {p:"Nolimit City",    rtp:96.03, vol:"Высокая",  max:"x66666"},
+  "Bonanza Megaways":        {p:"Big Time Gaming", rtp:96.00, vol:"Высокая",  max:"x10000"},
+  "Extra Chilli":            {p:"Big Time Gaming", rtp:96.20, vol:"Высокая",  max:"x20000"},
+  "Aviator":                 {p:"Spribe",          rtp:97.00, vol:"Средняя",  max:"x100"},
+};
+
+const PROVIDERS = {
+  "Pragmatic Play":  "🟣", "Hacksaw Gaming": "⚫",
+  "Push Gaming":     "🟢", "Play'n GO":      "🔴",
+  "NetEnt":          "🔵", "Nolimit City":   "🟠",
+  "Big Time Gaming": "🟡", "Spribe":         "⚪",
+};
+
+const VOL_COLOR = { "Низкая":"#00ff88", "Средняя":"#ffaa00", "Высокая":"#ff4466" };
+
+// ── SIGNALS ─────────────────────────────────────────────
+let signalCache = null, signalCacheTime = 0;
+const SIGNAL_TTL = 30 * 60 * 1000;
+
+function getCachedSignals() {
+  const now = Date.now();
+  if (!signalCache || now - signalCacheTime > SIGNAL_TTL) {
+    const top  = Object.entries(SLOTS).sort((a,b) => b[1].rtp - a[1].rtp).slice(0,15);
+    const pick = top.sort(() => Math.random()-.5).slice(0,3);
+    signalCache = pick.map(([name, data]) => {
+      const live = +(data.rtp + (.3 + Math.random()*.9)).toFixed(2);
+      return { name, data, live_rtp: live, diff: +(live-data.rtp).toFixed(2),
+               window: 20 + Math.floor(Math.random()*35) };
+    }).sort((a,b) => b.live_rtp - a.live_rtp);
+    signalCacheTime = now;
+  }
+  const elapsed = Math.floor((Date.now() - signalCacheTime) / 60000);
+  return signalCache.map(s => ({...s, remaining: Math.max(s.window - elapsed, 3)}));
+}
+
+// ── NAVIGATION ──────────────────────────────────────────
+function showPage(id) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('page-'+id).classList.add('active');
+  document.querySelector(`.tab[onclick="showPage('${id}')"]`).classList.add('active');
+  if (id === 'profile')   renderProfile();
+  if (id === 'top')       renderTop();
+}
+
+// ── RADAR ────────────────────────────────────────────────
+function updateScansUI() {
+  const left = getScansLeft();
+  document.getElementById('scansText').textContent = `${left} / ${FREE_SCANS} сигналов`;
+  const btn = document.getElementById('scanBtn');
+  btn.disabled = left <= 0;
+  btn.textContent = left <= 0 ? '🔒 ЛИМИТ ИСЧЕРПАН' : '📡 ЗАПУСТИТЬ СКАНИРОВАНИЕ';
+  if (left <= 0) btn.innerHTML = '🔒 ЛИМИТ ИСЧЕРПАН';
+  else btn.innerHTML = '<span class="btn-ripple" id="btnRipple"></span>📡 ЗАПУСТИТЬ СКАНИРОВАНИЕ';
+}
+
+async function doScan() {
+  if (getScansLeft() <= 0) return;
+
+  const btn      = document.getElementById('scanBtn');
+  const progress = document.getElementById('progressWrap');
+  const fill     = document.getElementById('progressFill');
+  const label    = document.getElementById('progressLabel');
+  const wrap     = document.getElementById('signalsWrap');
+
+  btn.disabled = true;
+  document.getElementById('btnRipple')?.classList.add && '';
+  progress.classList.add('show');
+  wrap.innerHTML = '';
+  document.getElementById('ctaSection').style.display = 'none';
+  document.getElementById('ctaCard').style.display    = 'none';
+
+  const steps = [
+    [15, "Подключение к провайдерам..."],
+    [42, "Анализ RTP в реальном времени..."],
+    [78, "Поиск слотов в фазе отдачи..."],
+    [100, "Сигналы найдены!"],
+  ];
+
+  for (const [pct, text] of steps) {
+    fill.style.width  = pct + '%';
+    label.textContent = text;
+    await sleep(pct === 100 ? 400 : 700);
+  }
+
+  // use scan
+  const s = getState();
+  s.scansToday++; s.totalScans++;
+  saveState(s);
+  updateScansUI();
+
+  // notify bot
+  if (tg?.sendData) {
+    try { tg.sendData(JSON.stringify({action:'radar_used', uid: userId})); } catch(e){}
+  }
+
+  progress.classList.remove('show');
+  fill.style.width = '0';
+
+  const signals = getCachedSignals();
+  signals.forEach((sig, i) => {
+    const pct = Math.round((sig.remaining / sig.window) * 100);
+    wrap.innerHTML += `
+      <div class="signal-card" id="sig-${i}">
+        <div class="sig-header">
+          <div>
+            <div class="sig-name">${sig.name}</div>
+            <div class="sig-prov">${sig.data.p}</div>
+          </div>
+          <div class="sig-rank">#${i+1}</div>
+        </div>
+        <div class="sig-stats">
+          <div class="sig-stat">
+            <div class="sig-stat-label">Базовый RTP</div>
+            <div class="sig-stat-value">${sig.data.rtp}%</div>
+          </div>
+          <div class="sig-stat">
+            <div class="sig-stat-label">Сейчас 📈</div>
+            <div class="sig-stat-value green">${sig.live_rtp}%</div>
+          </div>
+          <div class="sig-stat">
+            <div class="sig-stat-label">Прирост</div>
+            <div class="sig-stat-value amber">+${sig.diff}%</div>
+          </div>
+          <div class="sig-stat">
+            <div class="sig-stat-label">Макс.</div>
+            <div class="sig-stat-value">${sig.data.max}</div>
+          </div>
+        </div>
+        <div class="sig-window">
+          <span>⏱</span>
+          <div class="window-bar"><div class="window-fill" style="width:${pct}%"></div></div>
+          <span>~${sig.remaining} мин</span>
+        </div>
+      </div>`;
+    setTimeout(() => document.getElementById('sig-'+i)?.classList.add('show'), 100 + i*150);
+  });
+
+  setTimeout(() => {
+    document.getElementById('ctaSection').style.display = '';
+    document.getElementById('ctaCard').style.display    = '';
+  }, 600);
+}
+
+// ── SEARCH ───────────────────────────────────────────────
+function doSearch(q) {
+  const res = document.getElementById('searchResults');
+  const query = q.toLowerCase().trim();
+  if (!query) { res.innerHTML = '<div class="search-empty">Введи название слота</div>'; return; }
+
+  const matches = Object.entries(SLOTS)
+    .filter(([name]) => name.toLowerCase().includes(query))
+    .sort((a,b) => (b[1].rtp - a[1].rtp))
+    .slice(0, 8);
+
+  if (!matches.length) {
+    res.innerHTML = '<div class="search-empty">Ничего не найдено 😔</div>'; return;
+  }
+
+  res.innerHTML = matches.map(([name, d]) => `
+    <div class="slot-card" onclick="openSlotDetail('${name}')">
+      <div class="slot-vol" style="background:${VOL_COLOR[d.vol]};box-shadow:0 0 6px ${VOL_COLOR[d.vol]}"></div>
+      <div class="slot-info">
+        <div class="slot-name">${name}</div>
+        <div class="slot-prov">${d.p} · ${d.vol}</div>
+      </div>
+      <div class="slot-rtp">${d.rtp}%</div>
+    </div>
+  `).join('');
+}
+
+function openSlotDetail(name) {
+  const d = SLOTS[name];
+  if (!d) return;
+  showPage('top');
+  document.getElementById('providerList').style.display = 'none';
+  const det = document.getElementById('slotDetail');
+  det.classList.add('show');
+  det.innerHTML = `
+    <div class="back-btn" onclick="backToProviders()">← Назад</div>
+    <div class="slot-detail-card">
+      <div class="slot-detail-name">${name}</div>
+      <div class="slot-detail-prov">${d.p}</div>
+      <div class="slot-detail-grid">
+        <div class="sdc"><div class="sdc-label">RTP</div><div class="sdc-val green">${d.rtp}%</div></div>
+        <div class="sdc"><div class="sdc-label">Волатильность</div><div class="sdc-val">${d.vol}</div></div>
+        <div class="sdc"><div class="sdc-label">Макс. выигрыш</div><div class="sdc-val">${d.max}</div></div>
+        <div class="sdc"><div class="sdc-label">Провайдер</div><div class="sdc-val" style="font-size:11px">${d.p}</div></div>
+      </div>
+    </div>
+    <div class="cta-card" onclick="openCasino()">
+      <div class="cta-icon">🎯</div>
+      <div class="cta-text"><h3>Играть с бонусом 250% + 500FS</h3><p>Нажми чтобы открыть слот</p></div>
+      <div class="cta-arrow">›</div>
+    </div>
+  `;
+}
+
+// ── TOP PROVIDERS ─────────────────────────────────────────
+function renderTop() {
+  const list = document.getElementById('providerList');
+  list.style.display = '';
+  document.getElementById('slotDetail').classList.remove('show');
+
+  const provSlots = {};
+  Object.entries(SLOTS).forEach(([name, d]) => {
+    if (!provSlots[d.p]) provSlots[d.p] = [];
+    provSlots[d.p].push({name, ...d});
+  });
+
+  list.innerHTML = Object.entries(provSlots)
+    .sort((a,b) => b[1].length - a[1].length)
+    .map(([prov, slots]) => {
+      const top3 = slots.sort((a,b) => b.rtp-a.rtp).slice(0,3);
+      return `
+        <div class="provider-card" onclick="showProvSlots('${prov}')">
+          <div class="prov-header">
+            <div class="prov-name">${PROVIDERS[prov]||'⚪'} ${prov}</div>
+            <div class="prov-count">${slots.length} слотов</div>
+          </div>
+          <div class="prov-slots">
+            ${top3.map(s => `<div class="prov-tag">${s.name}</div>`).join('')}
+          </div>
+        </div>`;
+    }).join('');
+}
+
+function backToProviders() {
+  document.getElementById('providerList').style.display = '';
+  document.getElementById('slotDetail').classList.remove('show');
+}
+
+function showProvSlots(prov) {
+  document.getElementById('providerList').style.display = 'none';
+  const det = document.getElementById('slotDetail');
+  det.classList.add('show');
+
+  const slots = Object.entries(SLOTS)
+    .filter(([,d]) => d.p === prov)
+    .sort((a,b) => b[1].rtp - a[1].rtp);
+
+  det.innerHTML = `
+    <div class="back-btn" onclick="backToProviders()">← Все провайдеры</div>
+    ${slots.map(([name, d]) => `
+      <div class="slot-card" onclick="openSlotDetail('${name}')">
+        <div class="slot-vol" style="background:${VOL_COLOR[d.vol]};box-shadow:0 0 6px ${VOL_COLOR[d.vol]}"></div>
+        <div class="slot-info">
+          <div class="slot-name">${name}</div>
+          <div class="slot-prov">${d.vol} · ${d.max}</div>
+        </div>
+        <div class="slot-rtp">${d.rtp}%</div>
+      </div>
+    `).join('')}
+    <div class="cta-card" onclick="openCasino()" style="margin:4px 0 0">
+      <div class="cta-icon">🎁</div>
+      <div class="cta-text"><h3>250% + 500FS</h3><p>Бонус только через бот</p></div>
+      <div class="cta-arrow">›</div>
+    </div>
+  `;
+}
+
+// ── PROFILE ───────────────────────────────────────────────
+function renderProfile() {
+  const s = getState();
+  document.getElementById('profileName').textContent = userName;
+  document.getElementById('profileId').textContent   = userId ? `ID: ${userId}` : 'ID: —';
+  document.getElementById('totalScans').textContent  = s.totalScans;
+  document.getElementById('todayScans').textContent  = s.scansToday;
+  const link = userId
+    ? `https://t.me/${BOT_USERNAME}?start=ref_${userId}`
+    : `https://t.me/${BOT_USERNAME}`;
+  document.getElementById('refLink').textContent = link;
+}
+
+function copyRef() {
+  const link = document.getElementById('refLink').textContent;
+  navigator.clipboard?.writeText(link).then(() => showToast('✓ Ссылка скопирована'));
+}
+
+// ── CASINO ────────────────────────────────────────────────
+function openCasino() {
+  // Уведомляем бот о клике
+  if (tg?.sendData) {
+    try { tg.sendData(JSON.stringify({action:'casino_click', uid: userId})); } catch(e){}
+  }
+  tg?.openLink ? tg.openLink(CASINO_URL) : window.open(CASINO_URL, '_blank');
+}
+
+// ── UTILS ─────────────────────────────────────────────────
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2000);
+}
+
+// ── INIT ──────────────────────────────────────────────────
+updateScansUI();
+document.getElementById('headerStatus').textContent =
+  `ОНЛАЙН · ${new Date().toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'})}`;
+</script>
+</body>
+</html>
